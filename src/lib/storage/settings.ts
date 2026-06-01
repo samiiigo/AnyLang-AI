@@ -1,5 +1,7 @@
 export type SttProviderId = 'noop' | 'deepgram';
 export type TranslateProviderId = 'noop' | 'deepl';
+export type PipelineMode = 'cascaded' | 'gemini-live' | 'openai-realtime';
+export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
 
 export interface TranscriptLine {
   id: string;
@@ -19,23 +21,47 @@ export interface SessionState {
 }
 
 export interface UserSettings {
+  /** RTD §7.1 — user accepted privacy / processing notice */
+  consentAccepted: boolean;
   cloudEnabled: boolean;
   sourceLanguage: string;
   targetLanguage: string;
+  pipelineMode: PipelineMode;
   sttProvider: SttProviderId;
   translateProvider: TranslateProviderId;
+  /** Dev fallback: keys in extension storage (not for production) */
   deepgramApiKey: string;
   deeplApiKey: string;
+  /** Google AI Studio key for Gemini Live (dev); use auth backend in production */
+  geminiApiKey: string;
+  geminiVoice: string;
+  geminiThinkingLevel: GeminiThinkingLevel;
+  /** RTD §5.5 — e.g. http://localhost:8787 */
+  authBackendUrl: string;
+  useEphemeralTokens: boolean;
+  vadEnabled: boolean;
+  ttsEnabled: boolean;
+  subtitlesOnPage: boolean;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
+  consentAccepted: false,
   cloudEnabled: false,
   sourceLanguage: 'en',
   targetLanguage: 'es',
-  sttProvider: 'noop',
-  translateProvider: 'noop',
+  pipelineMode: 'gemini-live',
+  sttProvider: 'deepgram',
+  translateProvider: 'deepl',
   deepgramApiKey: '',
   deeplApiKey: '',
+  geminiApiKey: '',
+  geminiVoice: 'Puck',
+  geminiThinkingLevel: 'minimal',
+  authBackendUrl: 'http://localhost:8787',
+  useEphemeralTokens: false,
+  vadEnabled: true,
+  ttsEnabled: true,
+  subtitlesOnPage: true,
 };
 
 export const DEFAULT_SESSION: SessionState = {
@@ -110,4 +136,19 @@ export async function appendTranscriptLine(
   }
 
   return saveSession({ lines: lines.slice(-100) });
+}
+
+/** Map ISO-ish language codes to BCP-47 for speechSynthesis */
+export function targetLangToBcp47(code: string): string {
+  const map: Record<string, string> = {
+    en: 'en-US',
+    es: 'es-ES',
+    fr: 'fr-FR',
+    de: 'de-DE',
+    ja: 'ja-JP',
+    zh: 'zh-CN',
+    ko: 'ko-KR',
+    pt: 'pt-BR',
+  };
+  return map[code] ?? code;
 }

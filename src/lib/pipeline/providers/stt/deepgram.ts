@@ -19,7 +19,9 @@ export function createDeepgramStt(): SttProvider {
         language,
         punctuate: 'true',
         interim_results: 'true',
-        encoding: 'opus',
+        encoding: 'linear16',
+        sample_rate: '16000',
+        channels: '1',
       });
       ws = new WebSocket(
         `wss://api.deepgram.com/v1/listen?${params}`,

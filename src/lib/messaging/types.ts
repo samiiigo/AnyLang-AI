@@ -16,12 +16,38 @@ export type BackgroundResponse =
 export type UiBroadcast =
   | { type: 'SESSION_UPDATED'; session: SessionState }
   | { type: 'TRANSCRIPT_LINE'; line: TranscriptLine }
-  | { type: 'AUDIO_CHUNK_STATS'; bytes: number; chunkCount: number };
+  | { type: 'AUDIO_CHUNK_STATS'; bytes: number; chunkCount: number }
+  | { type: 'SUBTITLE_UPDATE'; subtitle: SubtitlePayload };
+
+export type CapturePipelineMode = 'cascaded' | 'gemini-live';
 
 /** Background ↔ offscreen document */
 export type OffscreenRequest =
-  | { type: 'START_TAB_CAPTURE'; streamId: string }
-  | { type: 'STOP_CAPTURE' };
+  | {
+      type: 'START_TAB_CAPTURE';
+      streamId: string;
+      vadEnabled?: boolean;
+      mode?: CapturePipelineMode;
+      gemini?: {
+        apiKey: string;
+        sourceLanguage: string;
+        targetLanguage: string;
+        voice: string;
+        thinkingLevel: 'minimal' | 'low' | 'medium' | 'high';
+        audioOutput: boolean;
+      };
+    }
+  | { type: 'STOP_CAPTURE' }
+  | { type: 'SPEAK_TRANSLATION'; text: string; lang: string }
+  | { type: 'PLAY_PCM_CHUNK'; chunk: ArrayBuffer };
+
+/** Background → content script */
+export type SubtitlePayload = {
+  sourceText: string;
+  translatedText: string;
+  isPartial: boolean;
+  visible: boolean;
+};
 
 export type OffscreenResponse =
   | { ok: true }
@@ -32,6 +58,13 @@ export type OffscreenEvent =
   | { type: 'CAPTURE_STARTED' }
   | { type: 'CAPTURE_STOPPED' }
   | { type: 'AUDIO_CHUNK'; chunk: ArrayBuffer; mimeType: string }
+  | { type: 'AUDIO_CHUNK_STATS'; bytes: number; chunkCount: number }
+  | {
+      type: 'GEMINI_TRANSCRIPT';
+      sourceText: string;
+      translatedText: string;
+      isPartial: boolean;
+    }
   | { type: 'CAPTURE_ERROR'; error: string };
 
 export type MessageTarget = 'background' | 'offscreen';

@@ -1,3 +1,4 @@
+import { fetchEphemeralToken } from '@/lib/auth/fetchEphemeralToken';
 import { createSttProvider } from '@/lib/pipeline/providers/stt';
 import { createTranslateProvider } from '@/lib/pipeline/providers/translate';
 import type { UserSettings } from '@/lib/storage/settings';
@@ -6,11 +7,16 @@ import { appendTranscriptLine } from '@/lib/storage/settings';
 export type PipelineCallbacks = {
   onError: (message: string) => void;
   onSessionActivity: () => void;
+  onSubtitle: (payload: {
+    sourceText: string;
+    translatedText: string;
+    isPartial: boolean;
+  }) => void;
+  onSpeak?: (text: string, lang: string) => void;
 };
 
 /**
- * Hybrid pipeline: forwards audio to STT when cloud is enabled,
- * then translates final/partial text via the configured translate provider.
+ * RTD cascaded pipeline: ASR → MT → optional TTS (Phase 1).
  */
 export class TranscriptPipeline {
   private stt = createSttProvider('noop');
@@ -40,10 +46,37 @@ export class TranscriptPipeline {
       return;
     }
 
+    if (settings.pipelineMode === 'gemini-live') {
+      // Gemini Live runs entirely in the offscreen document
+      this.active = true;
+      return;
+    }
+
+    if (settings.pipelineMode === 'openai-realtime') {
+      if (!settings.authBackendUrl) {
+        throw new Error('Set auth backend URL for OpenAI Realtime mode');
+      }
+      await fetchEphemeralToken(settings.authBackendUrl, 'openai');
+      this.callbacks.onError(
+        'OpenAI Realtime (WebRTC) is planned for Phase 1b — use Gemini Live or Cascaded mode.',
+      );
+      this.active = true;
+      return;
+    }
+
+    let apiKey = settings.deepgramApiKey;
+    if (settings.useEphemeralTokens && settings.authBackendUrl) {
+      try {
+        apiKey = await fetchEphemeralToken(settings.authBackendUrl, 'deepgram');
+      } catch {
+        // fall back to stored key for dev
+      }
+    }
+
     try {
       await this.stt.connect({
         language: settings.sourceLanguage,
-        apiKey: settings.deepgramApiKey,
+        apiKey,
       });
       this.stt.onPartial((text) => void this.handlePartial(text));
       this.stt.onFinal((text) => void this.handleFinal(text));
@@ -63,10 +96,18 @@ export class TranscriptPipeline {
 
   sendAudio(chunk: ArrayBuffer): void {
     if (!this.active) return;
-    if (this.settings.cloudEnabled) {
+    if (this.settings.cloudEnabled && this.settings.pipelineMode === 'cascaded') {
       this.stt.sendAudio(chunk);
     }
     this.callbacks.onSessionActivity();
+  }
+
+  private emitSubtitle(
+    sourceText: string,
+    translatedText: string,
+    isPartial: boolean,
+  ): void {
+    this.callbacks.onSubtitle({ sourceText, translatedText, isPartial });
   }
 
   private async handlePartial(sourceText: string): Promise<void> {
@@ -78,13 +119,14 @@ export class TranscriptPipeline {
         apiKey: this.settings.deeplApiKey,
       });
     } catch {
-      // keep source text on translate failure for partials
+      // keep source on partial translate failure
     }
     await appendTranscriptLine({
       sourceText,
       translatedText,
       isPartial: true,
     });
+    this.emitSubtitle(sourceText, translatedText, true);
     this.callbacks.onSessionActivity();
   }
 
@@ -106,6 +148,13 @@ export class TranscriptPipeline {
       translatedText,
       isPartial: false,
     });
+    this.emitSubtitle(sourceText, translatedText, false);
+    if (this.settings.ttsEnabled && this.callbacks.onSpeak) {
+      this.callbacks.onSpeak(
+        translatedText,
+        this.settings.targetLanguage,
+      );
+    }
     this.callbacks.onSessionActivity();
   }
 }

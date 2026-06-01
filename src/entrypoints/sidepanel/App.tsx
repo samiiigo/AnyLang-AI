@@ -10,11 +10,11 @@ export default function App() {
   return (
     <main className="min-h-screen bg-slate-950 p-4 text-slate-100">
       <header className="border-b border-slate-800 pb-4">
-        <h1 className="text-xl font-semibold text-white">Live subtitles</h1>
+        <h1 className="text-xl font-semibold text-white">RT Dubber — Live subtitles</h1>
         <p className="mt-1 text-sm text-slate-400">
           {capturing
-            ? 'Listening to tab audio…'
-            : 'Stopped — start capture from the active tab'}
+            ? 'Streaming tab audio (PCM + VAD)…'
+            : 'Stopped — start from popup on the active tab'}
         </p>
       </header>
 

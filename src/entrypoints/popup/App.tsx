@@ -1,4 +1,5 @@
 import { CaptureControls } from '@/components/CaptureControls';
+import { ConsentBanner } from '@/components/ConsentBanner';
 import { useExtensionSession } from '@/components/useExtensionSession';
 
 export default function App() {
@@ -8,9 +9,10 @@ export default function App() {
     <main className="w-80 bg-slate-950 p-4 text-slate-100">
       <h1 className="text-lg font-semibold text-white">AnyLang-AI</h1>
       <p className="mt-1 text-xs text-slate-400">
-        Real-time audio translation for the active tab
+        RT Dubber — real-time tab audio translation
       </p>
-      <div className="mt-4">
+      <ConsentBanner />
+      <div className="mt-2">
         <CaptureControls compact />
       </div>
       <a
